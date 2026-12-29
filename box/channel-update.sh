@@ -47,9 +47,26 @@ replace_with() { # source directory
     ( cd "$1" && list_files | while read -r f; do cp "$f" "$E2DIR/$f" || exit 1; done )
 }
 
+post() { # url data target
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 20 --max-time 120 -d "$2" -o "$3" "$1"
+    else
+        wget -q -O "$3" --post-data "$2" "$1"
+    fi
+}
+
+reload_ok() { grep -qi '<e2state>[[:space:]]*true' "$TMP/reload"; }
+
 web_reload() {
-    fetch "$WEBIF/web/servicelistreload?mode=0" "$TMP/reload" &&
-        grep -qi '<e2state>[[:space:]]*true' "$TMP/reload"
+    # DreamOS with "extended security": needs a session id and a POST request
+    if fetch "$WEBIF/web/session" "$TMP/session" 2>/dev/null; then
+        sid=$(sed -n 's|.*<e2sessionid>\([^<]*\)</e2sessionid>.*|\1|p' "$TMP/session")
+        if [ -n "$sid" ]; then
+            post "$WEBIF/web/servicelistreload" "mode=0&sessionid=$sid" "$TMP/reload" && reload_ok && return 0
+        fi
+    fi
+    # OpenWebif and older web interfaces
+    fetch "$WEBIF/web/servicelistreload?mode=0" "$TMP/reload" && reload_ok
 }
 
 e2_stop()  { if command -v systemctl >/dev/null 2>&1; then systemctl stop enigma2;  else init 4; sleep 10; fi; }
@@ -98,14 +115,19 @@ if [ "$RELOAD" = restart ]; then
     if replace_with "$TMP/new"; then ok=1; else replace_with "$TMP/old"; fi
     e2_start
 else
-    if replace_with "$TMP/new" && web_reload; then
+    if ! replace_with "$TMP/new"; then
+        log "Copying the new list failed"
+    elif web_reload; then
         ok=1
     else
+        log "Reload through the web interface failed (check WEBIF in $CONF)"
+    fi
+    if [ -z "$ok" ]; then
         replace_with "$TMP/old"
         web_reload
     fi
 fi
-[ -n "$ok" ] || die "install or reload failed, old list restored"
+[ -n "$ok" ] || die "install failed, old list restored"
 
 echo "$version" > "$STATE"
 sync
