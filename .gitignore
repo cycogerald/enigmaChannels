@@ -1,0 +1,3 @@
+# Raw exports from the box or bouquet editor
+*.tar
+.import/

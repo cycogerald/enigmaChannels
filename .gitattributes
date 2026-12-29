@@ -1,0 +1,5 @@
+# Scripts must keep Linux line endings; channel files must never be altered
+*.sh   text eol=lf
+*.conf text eol=lf
+channellist/** -text
+dist/** -text
