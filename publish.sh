@@ -21,16 +21,28 @@ if [ -n "$import" ]; then
     [ -f "$import" ] || die "$import not found"
     rm -rf .import && mkdir .import
     trap 'rm -rf .import' EXIT
-    tar -xf "$import" -C .import etc/enigma2
+    tar -xf "$import" -C .import
     [ -s .import/etc/enigma2/lamedb ] || die "no lamedb in $import"
     mkdir -p channellist
     # Replace the old list so that deleted bouquets disappear too
     rm -f channellist/lamedb channellist/lamedb5 channellist/*bouquet*.tv channellist/*bouquet*.radio
-    cp .import/etc/enigma2/* channellist/
+    rm -rf channellist/tuxbox
+    for f in .import/etc/enigma2/*; do [ ! -f "$f" ] || cp "$f" channellist/; done
+    if [ -d .import/etc/tuxbox ]; then
+        mkdir channellist/tuxbox
+        cp .import/etc/tuxbox/*.xml channellist/tuxbox/
+    fi
 fi
 
 [ -s channellist/lamedb ] || die "channellist/lamedb is missing"
 [ -s channellist/bouquets.tv ] || die "channellist/bouquets.tv is missing"
+
+# Satellite, cable and terrestrial transponder lists
+if [ -f channellist/tuxbox/satellites.xml ]; then
+    grep -q '</satellites>' channellist/tuxbox/satellites.xml || die "satellites.xml is damaged"
+else
+    echo "WARNING: no tuxbox/satellites.xml, the boxes keep their own" >&2
+fi
 
 # IPTV bouquets often contain a username/password in the stream URL.
 if grep -liE 'https?(%3a|:)//' channellist/*bouquet* 2>/dev/null; then
@@ -48,7 +60,7 @@ mkdir -p dist
 cd channellist
 set --
 for f in lamedb lamedb5 bouquets.tv bouquets.radio userbouquet.*.tv userbouquet.*.radio \
-         subbouquet.*.tv subbouquet.*.radio blacklist whitelist; do
+         subbouquet.*.tv subbouquet.*.radio blacklist whitelist tuxbox/*.xml; do
     [ ! -f "$f" ] || set -- "$@" "$f"
 done
 tar -czf "../dist/$file" "$@"

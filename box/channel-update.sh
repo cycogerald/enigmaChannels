@@ -3,6 +3,7 @@
 # Usage: channel-update.sh [--force]
 CONF=${CONF:-/etc/channel-update.conf}
 E2DIR=/etc/enigma2
+TUXDIR=/etc/tuxbox
 STATE=/etc/channel-update.version
 BACKUP=/etc/channel-update-backup.tar.gz
 RELOAD=web
@@ -42,9 +43,18 @@ list_files() {
     done
 }
 
+# Transponder lists: satellites.xml, cables.xml, terrestrial.xml, atsc.xml
+copy_xml() { # source target
+    mkdir -p "$2" || return 1
+    for x in "$1"/*.xml; do
+        [ ! -f "$x" ] || cp "$x" "$2/" || return 1
+    done
+}
+
 replace_with() { # source directory
     ( cd "$E2DIR" && list_files | while read -r f; do rm -f "$f"; done )
-    ( cd "$1" && list_files | while read -r f; do cp "$f" "$E2DIR/$f" || exit 1; done )
+    ( cd "$1" && list_files | while read -r f; do cp "$f" "$E2DIR/$f" || exit 1; done ) || return 1
+    [ ! -d "$1/tuxbox" ] || copy_xml "$1/tuxbox" "$TUXDIR"
 }
 
 post() { # url data target
@@ -57,16 +67,23 @@ post() { # url data target
 
 reload_ok() { grep -qi '<e2state>[[:space:]]*true' "$TMP/reload"; }
 
-web_reload() {
+web_command() { # mode: 0 = channels and bouquets, 3 = transponder lists
     # DreamOS with "extended security": needs a session id and a POST request
     if fetch "$WEBIF/web/session" "$TMP/session" 2>/dev/null; then
         sid=$(sed -n 's|.*<e2sessionid>\([^<]*\)</e2sessionid>.*|\1|p' "$TMP/session")
         if [ -n "$sid" ]; then
-            post "$WEBIF/web/servicelistreload" "mode=0&sessionid=$sid" "$TMP/reload" && reload_ok && return 0
+            post "$WEBIF/web/servicelistreload" "mode=$1&sessionid=$sid" "$TMP/reload" && reload_ok && return 0
         fi
     fi
     # OpenWebif and older web interfaces
-    fetch "$WEBIF/web/servicelistreload?mode=0" "$TMP/reload" && reload_ok
+    fetch "$WEBIF/web/servicelistreload?mode=$1" "$TMP/reload" && reload_ok
+}
+
+web_reload() {
+    if [ -d "$TMP/new/tuxbox" ]; then
+        web_command 3 || log "Transponder lists could not be reloaded, they become active after the next restart"
+    fi
+    web_command 0
 }
 
 e2_stop()  { if command -v systemctl >/dev/null 2>&1; then systemctl stop enigma2;  else init 4; sleep 10; fi; }
@@ -105,6 +122,7 @@ mkdir "$TMP/new" "$TMP/old"
 
 # --- Backup
 ( cd "$E2DIR" && list_files | while read -r f; do cp "$f" "$TMP/old/$f" || exit 1; done ) || die "backup failed"
+if [ -d "$TUXDIR" ]; then copy_xml "$TUXDIR" "$TMP/old/tuxbox" || die "backup failed"; fi
 ( cd "$TMP/old" && tar -czf "$BACKUP" . ) || die "backup failed"
 
 # --- Install
