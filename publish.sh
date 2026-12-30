@@ -45,7 +45,9 @@ else
 fi
 
 # IPTV bouquets often contain a username/password in the stream URL.
-if grep -liE 'https?(%3a|:)//' channellist/*bouquet* 2>/dev/null; then
+# Links to the box itself (127.0.0.1) are fine.
+if grep -oiE 'https?(%3a|:)//[^/]*' channellist/*bouquet* /dev/null 2>/dev/null |
+    grep -viE '//127\.0\.0\.1((%3a|:)[0-9]+)?$' | cut -d: -f1 | sort -u | grep .; then
     [ "${ALLOW_URLS:-0}" = 1 ] || die "the files above contain stream URLs, which may hold credentials. Check them, then run with ALLOW_URLS=1"
 fi
 
