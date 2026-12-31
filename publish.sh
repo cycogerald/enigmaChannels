@@ -62,7 +62,7 @@ mkdir -p dist
 cd channellist
 set --
 for f in lamedb lamedb5 bouquets.tv bouquets.radio userbouquet.*.tv userbouquet.*.radio \
-         subbouquet.*.tv subbouquet.*.radio blacklist whitelist tuxbox/*.xml; do
+         subbouquet.*.tv subbouquet.*.radio blacklist whitelist encoding.conf tuxbox/*.xml; do
     [ ! -f "$f" ] || set -- "$@" "$f"
 done
 tar -czf "../dist/$file" "$@"

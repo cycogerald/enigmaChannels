@@ -38,7 +38,7 @@ sha256() {
 # Prints the channel list files in the current directory
 list_files() {
     for f in lamedb lamedb5 bouquets.tv bouquets.radio userbouquet.*.tv userbouquet.*.radio \
-             subbouquet.*.tv subbouquet.*.radio blacklist whitelist; do
+             subbouquet.*.tv subbouquet.*.radio blacklist whitelist encoding.conf; do
         [ ! -f "$f" ] || printf '%s\n' "$f"
     done
 }
@@ -137,6 +137,10 @@ else
         log "Copying the new list failed"
     elif web_reload; then
         ok=1
+        # Enigma2 reads encoding.conf only when it starts
+        if [ -f "$TMP/new/encoding.conf" ] && ! cmp -s "$TMP/new/encoding.conf" "$TMP/old/encoding.conf"; then
+            log "Character tables changed, they become active after the next restart"
+        fi
     else
         log "Reload through the web interface failed (check WEBIF in $CONF)"
     fi
